@@ -2,8 +2,11 @@
 
 /* ===== Edit these two values ===== */
 const CONFIG = {
-  email: 'saadstudios.corporation@gmail.com',
+  email: 'YOUR_EMAIL@example.com',
   fiverrUrl: 'https://www.fiverr.com', // paste your Fiverr gig link here
+  // Free access key from https://web3forms.com (enter your email there, the key arrives by email).
+  // Form messages are delivered to the email you used to create the key.
+  web3formsKey: 'YOUR_WEB3FORMS_ACCESS_KEY',
 };
 
 const FAQS = [
@@ -153,18 +156,42 @@ if ('IntersectionObserver' in window) {
   $$('[data-nav]').forEach((el) => spy.observe(el));
 }
 
-/* ----- Forms ----- */
+/* ----- Forms: sent through Web3Forms, straight to your inbox ----- */
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const KEY_READY = CONFIG.web3formsKey && !CONFIG.web3formsKey.startsWith('YOUR_');
 
-function openMail(subject, body) {
-  window.location.href = 'mailto:' + CONFIG.email +
-    '?subject=' + encodeURIComponent(subject) +
-    '&body=' + encodeURIComponent(body);
+async function sendForm(fields) {
+  if (!KEY_READY) throw new Error('not_configured');
+  const res = await fetch('https://api.web3forms.com/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ access_key: CONFIG.web3formsKey, from_name: 'Saad Studios website', ...fields }),
+  });
+  let data = {};
+  try { data = await res.json(); } catch (e) { /* non JSON reply */ }
+  if (!res.ok || !data.success) throw new Error((data.body && data.body.message) || data.message || 'send_failed');
+  return data;
+}
+
+function setBusy(button, busy, idleText) {
+  button.disabled = busy;
+  button.setAttribute('aria-busy', String(busy));
+  button.firstChild.textContent = busy ? 'Sending…' : idleText;
+  button.style.opacity = busy ? '0.7' : '';
+}
+
+function failMessage(err) {
+  const direct = 'email me directly at ' + CONFIG.email + '.';
+  if (err && err.message === 'not_configured') return 'This form is not connected yet. Please ' + direct;
+  if (!navigator.onLine) return 'You seem to be offline. Check your connection and try again, or ' + direct;
+  return 'Sending failed. Try again in a moment, or ' + direct;
 }
 
 function showError(input, errEl, message) {
-  input.classList.toggle('bad', Boolean(message));
-  input.setAttribute('aria-invalid', message ? 'true' : 'false');
+  if (input) {
+    input.classList.toggle('bad', Boolean(message));
+    input.setAttribute('aria-invalid', message ? 'true' : 'false');
+  }
   errEl.textContent = message || '';
   errEl.hidden = !message;
 }
@@ -173,19 +200,32 @@ function showError(input, errEl, message) {
 const wlForm = $('#wlForm');
 const wlInput = $('#wl');
 const wlErr = $('#wlErr');
+const wlBtn = $('button[type="submit"]', wlForm);
+const wlBtnText = wlBtn.textContent;
 wlInput.addEventListener('input', () => showError(wlInput, wlErr, ''));
-wlForm.addEventListener('submit', (e) => {
+wlForm.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (wlForm.elements.botcheck.checked) return;
   const v = wlInput.value.trim();
   if (!EMAIL_RE.test(v)) { showError(wlInput, wlErr, 'Enter a valid email, like you@company.com.'); wlInput.focus(); return; }
-  openMail('Saad Studios Workstation waitlist', 'Please add ' + v + ' to the Workstation waitlist.');
-  wlForm.hidden = true;
-  $('#wlDone').hidden = false;
+  setBusy(wlBtn, true, wlBtnText);
+  try {
+    await sendForm({ subject: 'New Workstation waitlist signup', email: v, message: v + ' joined the Saad Studios Workstation waitlist.' });
+    wlForm.hidden = true;
+    $('#wlDone').hidden = false;
+  } catch (err) {
+    showError(null, wlErr, failMessage(err));
+  } finally {
+    setBusy(wlBtn, false, wlBtnText);
+  }
 });
 
 // Contact
 const form = $('#contactForm');
 const sentBox = $('#sentBox');
+const formErr = $('#formErr');
+const sendBtn = $('button[type="submit"]', form);
+const sendBtnText = sendBtn.textContent;
 const rules = {
   name: (v) => (v ? '' : 'Add your name so I know who to reply to.'),
   email: (v) => (EMAIL_RE.test(v) ? '' : 'Enter a valid email, like you@company.com.'),
@@ -194,8 +234,10 @@ const rules = {
 Object.keys(rules).forEach((name) => {
   form.elements[name].addEventListener('input', () => showError(form.elements[name], $('[data-err="' + name + '"]'), ''));
 });
-form.addEventListener('submit', (e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (form.elements.botcheck.checked) return;
+  showError(null, formErr, '');
   let firstBad = null;
   Object.keys(rules).forEach((name) => {
     const input = form.elements[name];
@@ -204,10 +246,22 @@ form.addEventListener('submit', (e) => {
     if (msg && !firstBad) firstBad = input;
   });
   if (firstBad) { firstBad.focus(); return; }
+
   const name = form.elements.name.value.trim();
-  openMail('Data project from ' + name, form.elements.msg.value.trim() + '\n\nReply to: ' + form.elements.email.value.trim());
-  form.hidden = true;
-  sentBox.hidden = false;
+  const email = form.elements.email.value.trim();
+  setBusy(sendBtn, true, sendBtnText);
+  try {
+    await sendForm({ subject: 'New data project from ' + name, name, email, message: form.elements.msg.value.trim() });
+    $('#sentText').textContent = 'Thanks, ' + name + '. I’ll reply to ' + email + ' soon with a plan and a price.';
+    form.hidden = true;
+    sentBox.hidden = false;
+    sentBox.focus && sentBox.setAttribute('tabindex', '-1');
+    sentBox.focus();
+  } catch (err) {
+    showError(null, formErr, failMessage(err));
+  } finally {
+    setBusy(sendBtn, false, sendBtnText);
+  }
 });
 $('#resetBtn').addEventListener('click', () => {
   form.reset();
