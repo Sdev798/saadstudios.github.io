@@ -2,11 +2,11 @@
 
 /* ===== Edit these two values ===== */
 const CONFIG = {
-  email: 'YOUR_EMAIL@example.com',
+  email: 'saadstudios.corporation@gmail.com',
   fiverrUrl: 'https://www.fiverr.com', // paste your Fiverr gig link here
   // Free access key from https://web3forms.com (enter your email there, the key arrives by email).
   // Form messages are delivered to the email you used to create the key.
-  web3formsKey: 'YOUR_WEB3FORMS_ACCESS_KEY',
+  web3formsKey: '61c9ad13-67a2-4dd1-a816-00102cca3bf7',
 };
 
 const FAQS = [
